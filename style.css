@@ -985,6 +985,7 @@ body {
   display: flex;
   flex: 0 0 auto; /* 時間區不可被側欄高度壓縮；不足的內容改由側欄捲動 */
   flex-direction: column;
+  min-height: 138px; /* 保留時間、日期與進度列所需空間 */
   margin-bottom: 8px;
   background: rgba(255, 255, 255, 0.02); /* 深色極薄玻璃 */
   padding: 16px 20px 14px 20px;
@@ -993,10 +994,11 @@ body {
   align-items: center;
   text-align: center;
   position: relative;
-  overflow: hidden;
+  overflow: visible; /* 縮放時不可裁切日期或進度提示 */
 }
 
 .current-time {
+  flex: 0 0 auto;
   font-size: 3rem;
   font-weight: 300; /* 優雅細字體 */
   color: #ffffff;
@@ -1007,6 +1009,7 @@ body {
 }
 
 .current-date {
+  flex: 0 0 auto;
   font-size: 0.9rem;
   color: var(--text-muted);
   font-weight: 400;
