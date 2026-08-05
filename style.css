@@ -2732,8 +2732,10 @@ html[data-theme="capoo"] .ai-loading p { color: #438dbd; }
  * Browser zoom reduces the available CSS viewport width.  Keep the timeline
  * out of its cramped two-column state before it becomes too narrow (for
  * example, a 1080px-wide screen at 110% zoom is about 982 CSS pixels).
+ * 1180px also preserves enough room for the 350px control panel and a
+ * readable timeline when Chromium-based browsers round zoomed viewports.
  */
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   body { display: block; height: auto; min-height: 100vh; overflow-x: hidden; overflow-y: auto; }
   .app-container { flex-direction: column; height: auto; min-height: 100vh; padding: 84px 18px 28px; gap: 18px; align-items: stretch; }
   .instruction-panel { flex: none; width: 100%; min-width: 0; height: auto; max-height: 46vh; }
