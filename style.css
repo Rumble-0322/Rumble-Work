@@ -90,6 +90,8 @@ body {
   gap: 10px; /* 緊湊的間距 */
   box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45); /* 深色系立體大投影 */
   overflow-y: auto; /* 允許垂直捲動，防止小螢幕或項目過多時裁切 */
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
 }
@@ -981,6 +983,7 @@ body {
 /* 左側：目前時間顯示樣式 (整合進度條底邊線) */
 .current-time-container {
   display: flex;
+  flex: 0 0 auto; /* 時間區不可被側欄高度壓縮；不足的內容改由側欄捲動 */
   flex-direction: column;
   margin-bottom: 8px;
   background: rgba(255, 255, 255, 0.02); /* 深色極薄玻璃 */
