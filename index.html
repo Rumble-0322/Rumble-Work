@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>貼圖時間軸 - Daily Image Timeline</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- 圓潤的 Nunito 搭配等寬字，營造溫暖可愛的奶茶系介面 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- 背景裝飾漸層球，提升視覺美感 -->
+  <div class="bg-glow blob-1"></div>
+  <div class="bg-glow blob-2"></div>
+
+  <nav class="top-toolbar" aria-label="時間軸工具列">
+    <label class="toolbar-date" for="toolbarDateInput">
+      <span>日期</span>
+      <input type="date" id="toolbarDateInput">
+    </label>
+    <label class="toolbar-colors" for="textColorPicker">
+      <span class="font-color-icon" aria-hidden="true">A</span>
+      <span>字型色彩</span>
+      <input type="color" id="textColorPicker" value="#5b4032" aria-label="選擇任何文字顏色">
+    </label>
+    <button type="button" class="toolbar-manage" id="btnManageTasks">管理事項 <span id="toolbarTaskCount">0</span></button>
+  </nav>
+
+  <div class="app-container">
+    <!-- 側邊或頂部的操作說明區 -->
+    <header class="instruction-panel">
+      <!-- 目前時間顯示 (已整合進度指示器與發光細底線) -->
+      <div class="current-time-container" id="currentTimeContainer">
+        <div class="current-time" id="currentTimeText">17:02</div>
+        <div class="current-date" id="currentDateText">2026-6-23 Tuesday</div>
+        
+        <!-- 即時天氣狀況顯示區 -->
+        <div class="current-weather" id="currentWeatherContainer" style="display: none;">
+          <span class="weather-location-label" id="weatherLocationLabel">桃園龜山</span>
+          <span class="weather-divider">·</span>
+          <span class="weather-icon-wrapper" id="weatherIconWrapper"></span>
+          <span class="weather-temp" id="weatherTemp">--°C</span>
+          <span class="weather-desc" id="weatherDesc">讀取中</span>
+        </div>
+        
+        <div class="progress-bar-outer">
+          <div class="progress-bar-bg">
+            <div class="progress-bar-fill" id="progressBarFill" style="width: 0%;"></div>
+            <!-- 絲滑奔跑小人容器 (帶有微發光的 SVG 小人與對話氣泡) -->
+            <div class="progress-runner-container" id="progressRunnerContainer" style="left: 0%;">
+              <!-- 小人頭上的進度對話氣泡 -->
+              <div class="runner-speech-bubble" id="runnerSpeechBubble">
+                <span id="runnerBubbleText">0/0</span>
+              </div>
+              <svg class="progress-runner-svg" id="progressRunnerSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <!-- 預設為跑步姿態的骨架 (由 CSS 控制手腳關節擺動動畫) -->
+                <!-- 頭部 -->
+                <circle cx="12" cy="5" r="2" class="runner-head"></circle>
+                <!-- 軀幹 -->
+                <line x1="12" y1="7" x2="12" y2="15" class="runner-body"></line>
+                <!-- 左手 -->
+                <path d="M12 9L8 11L5 9" class="runner-left-arm"></path>
+                <!-- 右手 -->
+                <path d="M12 9L15 11L18 10" class="runner-right-arm"></path>
+                <!-- 左腳 -->
+                <path d="M12 15L9 18L7 22" class="runner-left-leg"></path>
+                <!-- 右腳 -->
+                <path d="M12 15L14 18L17 21" class="runner-right-leg"></path>
+              </svg>
+            </div>
+          </div>
+          <!-- 終點極簡下班大門 -->
+          <div class="progress-goal-door" id="progressGoalDoor">
+            <svg class="door-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主題切換：奶茶暖色 / 貓貓蟲咖波藍 -->
+      <div class="theme-switcher" role="group" aria-label="介面主題">
+        <button class="theme-choice active" type="button" data-theme-choice="milktea" aria-pressed="true">
+          <span class="theme-choice-icon" aria-hidden="true">🧋</span>
+          <span>奶茶暖色</span>
+        </button>
+        <button class="theme-choice" type="button" data-theme-choice="capoo" aria-pressed="false">
+          <span class="theme-choice-icon capoo-paw" aria-hidden="true">●</span>
+          <span>咖波藍</span>
+        </button>
+        <span class="theme-switcher-thumb" aria-hidden="true"></span>
+      </div>
+      
+      <!-- 使用說明 (可摺疊，節省垂直空間) -->
+      <div class="tips-card" id="tipsCard">
+        <div class="tips-header" id="tipsHeader">
+          <span>使用說明</span>
+          <span class="arrow" id="tipsArrow">▼</span>
+        </div>
+        <div class="tips-body" id="tipsBody" style="display: none;">
+          <div class="tip-item">
+            <span class="text">複製任何圖片，然後在網頁中按下 <strong>Ctrl + V</strong> 貼上。</span>
+          </div>
+          <div class="tip-item">
+            <span class="text">在時間軸空白處<strong>點擊兩下</strong>，即可建立文字卡片（<strong>點兩下卡片</strong>可編輯文字內容，並支援 <code>[連結文字](網址)</code> 語法）。</span>
+          </div>
+          <div class="tip-item">
+            <span class="text">在圖片或卡片上<strong>拖曳</strong>即可自由移動位置，接近時間刻度時會<strong>自動磁吸附</strong>。</span>
+          </div>
+          <div class="tip-item">
+            <span class="text">滑鼠移到元件上，可拖動右下角<strong>縮放</strong>，或點選右上角<strong>刪除</strong>。</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 上下班時間設定 (改為對稱雙行排列，避免版面擠壓與對齊問題) -->
+      <div class="work-hours-card">
+        <div class="work-hours-header">
+          <h3>工作時間</h3>
+          <label class="toggle-switch">
+            <input type="checkbox" id="workHoursToggle" checked>
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="work-hours-row">
+          <div class="work-hours-col" style="position: relative;">
+            <label>上班時間</label>
+            <!-- 純手動高質感黑曜石時間輸入框 -->
+            <input type="text" id="workStartTimeInput" value="08:00" class="time-text-input-field" maxlength="5" placeholder="08:00" title="請手動輸入 HH:MM 格式時間，按 Enter 套用">
+          </div>
+          <div class="work-hours-col">
+            <label>下班時間</label>
+            <span class="work-end-highlight" id="workEndText">17:00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 日報主管選擇 -->
+      <div class="supervisor-card">
+        <div class="supervisor-card-header">
+          <div>
+            <span class="supervisor-eyebrow">REPORT TO</span>
+            <h3>選擇主管</h3>
+          </div>
+          <span class="supervisor-status" id="supervisorStatus">已選擇</span>
+        </div>
+        <label class="supervisor-select-wrapper" for="supervisorSelect">
+          <span class="supervisor-avatar" aria-hidden="true">主</span>
+          <select id="supervisorSelect" class="supervisor-select" aria-label="選擇主管">
+            <option value="">— 不指定主管 —</option>
+            <option value="鄒組長">鄒組長</option>
+            <option value="佩萱">佩萱</option>
+            <option value="其他白痴">其他白痴</option>
+          </select>
+          <svg class="supervisor-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"></path>
+          </svg>
+        </label>
+        <p class="supervisor-hint">AI 日報將依照目前選擇的主管產生。</p>
+      </div>
+
+      <!-- 功能按鈕群組區 (對標高級 DÉMARRER / ENVOYER 極簡設計) -->
+      <div class="action-buttons-group">
+        <!-- 第一排：核心 AI 報告 (白底膠囊實心主按鈕) + 右側極簡齒輪設定按鈕 -->
+        <div class="action-row-main-single">
+          <div class="ai-button-wrapper">
+            <button class="btn btn-ai-report" id="btnAiReport">
+              AI 報告
+            </button>
+            <button class="btn-ai-settings-trigger" id="btnAiSettingsTrigger" title="AI 報告設定">
+              <svg class="gear-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <!-- 就地滑動展開的 AI 設定面板 -->
+          <div class="ai-settings-inline-panel" id="aiSettingsInlinePanel" style="display: none;">
+            <div class="ai-settings-input-group">
+              <label for="apiKeyInput">Gemini API Key</label>
+              <input type="password" id="apiKeyInput" placeholder="輸入 API 金鑰..." class="text-input-field">
+            </div>
+            <div class="ai-settings-input-group">
+              <label for="aiModelSelect">分析 AI 模型</label>
+              <select id="aiModelSelect" class="text-input-field" style="appearance: auto; padding-right: 8px;">
+                <option value="gemini-2.0-flash">Gemini 2.0 Flash (推薦)</option>
+                <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                <option value="gemini-2.5-pro">Gemini 2.5 Pro (高精準度)</option>
+              </select>
+            </div>
+            <div class="ai-settings-input-group">
+              <label for="discordWebhookInput">Discord Webhook URL</label>
+              <input type="password" id="discordWebhookInput" placeholder="輸入 Webhook 網址..." class="text-input-field">
+            </div>
+            <a href="https://aistudio.google.com/" target="_blank" class="api-link">取得免費 API Key</a>
+          </div>
+        </div>
+
+        <div class="action-divider"></div>
+
+        <!-- 第二排：次要操作工具列 (完全無框、精細 SVG 圖示與文字) -->
+        <div class="action-row-sub-quad">
+          <button class="btn btn-capture" id="btnCapture" title="匯出 PNG">
+            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>PNG</span>
+          </button>
+          <button class="btn btn-export" id="btnExport" title="儲存 JSON">
+            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
+              <polyline points="17 21 17 13 7 13 7 21"></polyline>
+              <polyline points="7 3 7 8 15 8"></polyline>
+            </svg>
+            <span>儲存</span>
+          </button>
+          <button class="btn btn-import" id="btnImport" title="載入 JSON">
+            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>載入</span>
+          </button>
+          <button class="btn btn-reset" id="btnReset" title="重置時間軸">
+            <svg class="btn-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>重置</span>
+          </button>
+          <input type="file" id="importInput" accept=".json" style="display: none;">
+        </div>
+      </div>
+
+      <div class="footer-note">
+        僅支援 16:9
+      </div>
+    </header>
+
+    <!-- 直式時間軸容器 -->
+    <main class="timeline-wrapper">
+      <div class="timeline-canvas" id="timelineCanvas">
+        <!-- 安全邊距包裝層，防止頂部 08:00 與底部 18:00 標籤被裁切 -->
+        <div class="timeline-active-area">
+          <!-- 時間線背景網格，由 JS 生成或 CSS Grid 繪製 -->
+          <div class="timeline-grid" id="timelineGrid">
+            <!-- 08:00 - 18:00 每小時一格 -->
+          </div>
+          <!-- 文字與圖片工作分區 -->
+          <div class="timeline-zone-guide" aria-hidden="true">
+            <div class="timeline-zone timeline-zone-text"><span>文字區</span></div>
+            <div class="timeline-zone timeline-zone-image"><span>圖片區</span></div>
+          </div>
+          <!-- 存放文字與圖片貼圖的容器 -->
+          <div class="images-container" id="imagesContainer"></div>
+          <!-- 上下班工作區間背景 -->
+          <div class="work-range-overlay" id="workRangeOverlay"></div>
+          <!-- 目前時間黃色虛線 -->
+          <div class="current-time-line" id="currentTimeLine"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- AI 報告彈出視窗 -->
+  <div class="ai-modal-backdrop" id="aiModalBackdrop" style="display: none;">
+    <div class="ai-modal">
+      <div class="ai-modal-header">
+        <h3>AI 工作日報分析</h3>
+        <button class="btn-close-modal" id="btnCloseModal">&times;</button>
+      </div>
+      <div class="ai-modal-body">
+        <div class="ai-loading" id="aiLoading" style="display: none;">
+          <div class="spinner"></div>
+          <p>AI 正在閱讀您的時間軸與貼圖中...</p>
+        </div>
+        <div class="ai-report-area" id="aiReportArea">
+          <!-- AI 生成內容會被放入這裡 -->
+        </div>
+      </div>
+      <div class="ai-modal-footer">
+        <button class="btn btn-discord-publish" id="btnDiscordPublish" style="display: none;">
+          發布至 Discord
+        </button>
+        <button class="btn btn-copy-report" id="btnCopyReport">
+          複製報告內容
+        </button>
+        <button class="btn btn-close-report" id="btnCloseReport">
+          關閉
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部隨機名言 -->
+  <div class="bottom-quote" id="bottomQuote"></div>
+
+  <div class="task-manager-backdrop" id="taskManagerBackdrop" style="display: none;">
+    <section class="task-manager" role="dialog" aria-modal="true" aria-labelledby="taskManagerTitle">
+      <div class="task-manager-header">
+        <h3 id="taskManagerTitle">管理事項</h3>
+        <button type="button" class="task-manager-close" id="btnCloseTaskManager" aria-label="關閉">&times;</button>
+      </div>
+      <div class="task-manager-list" id="taskManagerList"></div>
+    </section>
+  </div>
+
+  <!-- 客製化黑曜石大圖燈箱檢視器 (Lightbox) -->
+  <div class="lightbox-backdrop" id="imageLightbox" style="display: none;">
+    <div class="lightbox-container">
+      <button class="lightbox-close" id="btnLightboxClose">&times;</button>
+      <img src="" alt="大圖檢視" class="lightbox-img" id="lightboxImg">
+    </div>
+  </div>
+
+  <!-- 載入 html2canvas 以實現網頁截圖匯出功能 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
