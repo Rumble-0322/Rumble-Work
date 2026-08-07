@@ -10,7 +10,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="signed-out">
+  <section class="auth-screen" id="authScreen" aria-live="polite">
+    <div class="auth-card">
+      <h1>我的每日行事曆</h1>
+      <p id="authMessage">請使用 Google 帳號登入以同步你的行程。</p>
+      <button type="button" id="btnGoogleLogin" class="auth-google-button">使用 Google 登入</button>
+    </div>
+  </section>
   <!-- 背景裝飾漸層球，提升視覺美感 -->
   <div class="bg-glow blob-1"></div>
   <div class="bg-glow blob-2"></div>
@@ -26,6 +33,10 @@
       <input type="color" id="textColorPicker" value="#5b4032" aria-label="選擇任何文字顏色">
     </label>
     <button type="button" class="toolbar-manage" id="btnManageTasks">管理事項 <span id="toolbarTaskCount">0</span></button>
+    <div class="auth-user-controls" id="authUserControls" hidden>
+      <span id="authUserName"></span>
+      <button type="button" id="btnLogout">登出</button>
+    </div>
   </nav>
 
   <div class="app-container">
@@ -318,6 +329,7 @@
 
   <!-- 載入 html2canvas 以實現網頁截圖匯出功能 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <script src="app.js"></script>
+  <script src="firebase-config.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

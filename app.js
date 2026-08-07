@@ -1,3 +1,13 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getFirestore, collection, doc, query, where, onSnapshot, writeBatch, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+
+const firebaseConfig = window.FIREBASE_CONFIG || {};
+const hasFirebaseConfig = Boolean(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId);
+const firebaseApp = hasFirebaseConfig ? initializeApp(firebaseConfig) : null;
+const auth = firebaseApp ? getAuth(firebaseApp) : null;
+const db = firebaseApp ? getFirestore(firebaseApp) : null;
+
 document.addEventListener('DOMContentLoaded', () => {
   // 主題切換：記住使用者上次選擇，預設為奶茶暖色。
   const themeChoices = document.querySelectorAll('[data-theme-choice]');
@@ -58,6 +68,15 @@ document.addEventListener('DOMContentLoaded', () => {
   let scheduleLoadVersion = 0;
   const timelineGrid = document.getElementById('timelineGrid');
   const imagesContainer = document.getElementById('imagesContainer');
+  const authScreen = document.getElementById('authScreen');
+  const authMessage = document.getElementById('authMessage');
+  const btnGoogleLogin = document.getElementById('btnGoogleLogin');
+  const btnLogout = document.getElementById('btnLogout');
+  const authUserControls = document.getElementById('authUserControls');
+  const authUserName = document.getElementById('authUserName');
+  let currentUser = null;
+  let unsubscribeTasks = null;
+  let loadedTaskIds = new Set();
 
   // 1. 動態生成時間軸背景網格 (08:00 到 18:00，共 10 個小時區間)
   const startTime = 8;
@@ -89,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 2. 監聽貼上事件 (Paste Event)
   window.addEventListener('paste', (event) => {
+    if (!currentUser) return;
     const items = (event.clipboardData || event.originalEvent.clipboardData).items;
     
     for (const item of items) {
@@ -110,6 +130,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const wrapper = document.createElement('div');
     wrapper.className = 'sticker-wrapper';
     wrapper.dataset.type = 'image';
+    wrapper.dataset.taskId = savedState?.id || crypto.randomUUID();
     wrapper.dataset.note = savedState?.note || '';
     wrapper.dataset.scheduleDate = savedState?.scheduleDate || toolbarDateInput?.value || '';
 
@@ -255,6 +276,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const wrapper = document.createElement('div');
     wrapper.className = 'sticker-wrapper';
     wrapper.dataset.type = 'text';
+    wrapper.dataset.taskId = savedState?.id || crypto.randomUUID();
     wrapper.dataset.scheduleDate = savedState?.scheduleDate || toolbarDateInput?.value || '';
     const assignedSupervisor = savedState?.supervisor || '';
     const hasSavedLayout = Boolean(savedState?.width && savedState?.height);
@@ -590,6 +612,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 4.5 雙擊畫布空白處建立文字貼圖
   imagesContainer.addEventListener('dblclick', (e) => {
+    if (!currentUser) return;
     if (e.target !== imagesContainer) return; // 確保點擊在空白背景上
     
     const rect = imagesContainer.getBoundingClientRect();
@@ -1115,6 +1138,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (type === 'image') {
         const img = wrapper.querySelector('img');
         stickersData.push({
+          id: wrapper.dataset.taskId,
           type: 'image',
           src: img.src,
           note: wrapper.dataset.note || '',
@@ -1128,6 +1152,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (type === 'text') {
         const content = wrapper.querySelector('.text-sticker-content');
         stickersData.push({
+          id: wrapper.dataset.taskId,
           type: 'text',
           text: content ? (content.dataset.rawText || content.textContent) : '',
           supervisor: wrapper.dataset.supervisor || '',
@@ -1153,10 +1178,68 @@ document.addEventListener('DOMContentLoaded', () => {
       stickers: stickersData
     };
 
-    localStorage.setItem(getScheduleStorageKey(), JSON.stringify(backupData));
+    syncScheduleToFirestore(backupData);
   }
 
-  function loadFromLocalStorage(loadVersion = null) {
+  async function syncScheduleToFirestore(backupData) {
+    if (!currentUser || !db) return;
+    try {
+      const batch = writeBatch(db);
+      const currentIds = new Set(backupData.stickers.map((sticker) => sticker.id));
+      backupData.stickers.forEach((sticker) => {
+        const taskRef = doc(db, 'tasks', sticker.id);
+        const task = {
+          id: sticker.id,
+          uid: currentUser.uid,
+          date: selectedDate,
+          text: sticker.text || sticker.note || '',
+          completed: Boolean(sticker.completed),
+          type: sticker.type,
+          sticker,
+          updatedAt: serverTimestamp()
+        };
+        if (!loadedTaskIds.has(sticker.id)) task.createdAt = serverTimestamp();
+        batch.set(taskRef, task, { merge: true });
+      });
+      loadedTaskIds.forEach((id) => {
+        if (!currentIds.has(id)) batch.delete(doc(db, 'tasks', id));
+      });
+      await batch.commit();
+    } catch (error) {
+      console.error('Firestore 同步失敗：', error);
+      alert(`雲端同步失敗：${error.message}`);
+    }
+  }
+
+  function loadFromLocalStorage() {
+    if (!currentUser || !db) {
+      imagesContainer.innerHTML = '';
+      updateTaskProgress();
+      refreshTaskManager();
+      return;
+    }
+    if (unsubscribeTasks) unsubscribeTasks();
+    const tasksQuery = query(
+      collection(db, 'tasks'),
+      where('uid', '==', currentUser.uid),
+      where('date', '==', selectedDate)
+    );
+    unsubscribeTasks = onSnapshot(tasksQuery, (snapshot) => {
+      loadedTaskIds = new Set(snapshot.docs.map((item) => item.id));
+      const cache = {
+        version: 2,
+        stickers: snapshot.docs.map((item) => ({ id: item.id, ...item.data().sticker }))
+      };
+      localStorage.setItem(getScheduleStorageKey(), JSON.stringify(cache));
+      renderScheduleFromCache();
+    }, (error) => {
+      console.error('Firestore 讀取失敗：', error);
+      imagesContainer.innerHTML = '';
+      updateTaskProgress();
+    });
+  }
+
+  function renderScheduleFromCache(loadVersion = null) {
     if (loadVersion === null) {
       scheduleLoadVersion += 1;
       loadVersion = scheduleLoadVersion;
@@ -1193,7 +1276,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 如果容器尚未渲染好（尺寸為 0），則延遲 100ms 再載入，確保能精確算出像素定位
     if (containerWidth === 0 || containerHeight === 0) {
-      setTimeout(() => loadFromLocalStorage(loadVersion), 100);
+      setTimeout(() => renderScheduleFromCache(loadVersion), 100);
       return;
     }
 
@@ -1233,6 +1316,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const statePayload = {
+          id: sticker.id,
           width: `${widthPx}px`,
           height: `${heightPx}px`,
           left: `${leftPx}px`,
@@ -1875,8 +1959,44 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateWeather, 15 * 60 * 1000);
   }
 
-  // 載入完成時先執行自動還原，並標記初始化完成
-  renderTasks(selectedDate);
+  function clearSignedOutTimeline() {
+    if (unsubscribeTasks) {
+      unsubscribeTasks();
+      unsubscribeTasks = null;
+    }
+    loadedTaskIds = new Set();
+    isLoadingFromStorage = true;
+    imagesContainer.innerHTML = '';
+    isLoadingFromStorage = false;
+    updateTaskProgress();
+    refreshTaskManager();
+  }
+
+  if (!hasFirebaseConfig) {
+    document.body.classList.add('signed-out');
+    authMessage.textContent = '請先在 firebase-config.js 填入 Firebase 網頁設定值。';
+    btnGoogleLogin.disabled = true;
+  } else {
+    btnGoogleLogin.addEventListener('click', async () => {
+      try {
+        await signInWithPopup(auth, new GoogleAuthProvider());
+      } catch (error) {
+        authMessage.textContent = `登入失敗：${error.message}`;
+      }
+    });
+    btnLogout.addEventListener('click', () => signOut(auth));
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      document.body.classList.toggle('signed-out', !user);
+      authUserControls.hidden = !user;
+      if (!user) {
+        clearSignedOutTimeline();
+        return;
+      }
+      authUserName.textContent = user.displayName || user.email || '已登入';
+      renderTasks(selectedDate);
+    });
+  }
 
   // 初始化天氣模組
   initWeather();
