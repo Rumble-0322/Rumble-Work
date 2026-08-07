@@ -602,71 +602,17 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${year}-${month}-${date}_${hours}-${minutes}-${seconds}`;
   }
 
-  // 5. 資料備份與還原功能 (JSON 匯出/匯入)
+  // 5. 資料備份與還原功能
   const btnExport = document.getElementById('btnExport');
   const btnImport = document.getElementById('btnImport');
   const importInput = document.getElementById('importInput');
 
-  // 匯出排程 JSON 檔案
+  // 儲存目前所選日期的行程；日期切換時也會自動儲存。
   btnExport.addEventListener('click', () => {
-    const stickersData = [];
-    const wrappers = imagesContainer.querySelectorAll('.sticker-wrapper');
-
-    wrappers.forEach(wrapper => {
-      const type = wrapper.dataset.type || 'image';
-      const completed = wrapper.classList.contains('completed');
-
-      if (type === 'image') {
-        const img = wrapper.querySelector('img');
-        stickersData.push({
-          type: 'image',
-          src: img.src,
-          note: wrapper.dataset.note || '',
-          width: wrapper.style.width,
-          height: wrapper.style.height,
-          left: wrapper.style.left,
-          top: wrapper.style.top,
-          completed: completed
-        });
-      } else if (type === 'text') {
-        const content = wrapper.querySelector('.text-sticker-content');
-          stickersData.push({
-            type: 'text',
-            text: content ? (content.dataset.rawText || content.textContent) : '',
-            supervisor: wrapper.dataset.supervisor || '',
-            title: content?.dataset.rawText || '',
-            documentDate: content?.dataset.documentDate || '',
-            urgency: content?.dataset.urgency || 'normal',
-            width: wrapper.style.width,
-          height: wrapper.style.height,
-          left: wrapper.style.left,
-          top: wrapper.style.top,
-          completed: completed
-        });
-      }
-    });
-
-    const backupData = {
-      version: 1.4,
-      timestamp: new Date().toISOString(),
-      workHoursEnabled: workHoursToggle ? workHoursToggle.checked : true,
-      workStartTime: workStartInput ? workStartInput.value : '08:00',
-      supervisor: document.getElementById('supervisorSelect')?.value ?? '鄒組長',
-      stickers: stickersData
-    };
-
-    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    
-    // 建立臨時載點觸發下載
-    const a = document.createElement('a');
-    a.href = url;
-    const timestamp = getFormattedTimestamp();
-    a.download = `timeline_schedule_${timestamp}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    saveToLocalStorage();
+    const originalText = btnExport.innerHTML;
+    btnExport.innerHTML = '<span>已儲存</span>';
+    setTimeout(() => { btnExport.innerHTML = originalText; }, 1200);
   });
 
   // 觸發選擇檔案視窗
@@ -811,8 +757,11 @@ document.addEventListener('DOMContentLoaded', () => {
   if (toolbarDateInput) {
     toolbarDateInput.value = selectedToolbarDate || new Date().toISOString().slice(0, 10);
     toolbarDateInput.addEventListener('change', () => {
+      // 先寫入原日期，避免使用者切換日期時遺失尚未按下儲存的修改。
+      if (isTimelineInitialized) saveToLocalStorage();
       selectedToolbarDate = toolbarDateInput.value;
       localStorage.setItem('timeline_selected_date', selectedToolbarDate);
+      loadFromLocalStorage();
       updateTime();
     });
   }
@@ -1099,7 +1048,12 @@ document.addEventListener('DOMContentLoaded', () => {
     updateTaskProgress();
   });
 
-  // 9. 本地儲存 (Autosave) 與重置功能
+  // 9. 依日期本地儲存 (Autosave) 與重置功能
+  function getScheduleStorageKey() {
+    const dateKey = selectedToolbarDate || toolbarDateInput?.value || new Date().toISOString().slice(0, 10);
+    return `timeline_schedule_${dateKey}`;
+  }
+
   function saveToLocalStorage() {
     if (isLoadingFromStorage) return; // 正在還原載入中時，絕對不進行存檔覆蓋
     const stickersData = [];
@@ -1163,13 +1117,31 @@ document.addEventListener('DOMContentLoaded', () => {
       stickers: stickersData
     };
 
-    localStorage.setItem('timeline_schedule_autosave', JSON.stringify(backupData));
+    localStorage.setItem(getScheduleStorageKey(), JSON.stringify(backupData));
   }
 
   function loadFromLocalStorage() {
-    const savedDataStr = localStorage.getItem('timeline_schedule_autosave');
+    const scheduleKey = getScheduleStorageKey();
+    let savedDataStr = localStorage.getItem(scheduleKey);
+
+    // 僅在首次升級時，將舊版單一行程搬到目前選取的日期，避免影響其他日期。
+    if (!savedDataStr && !localStorage.getItem('timeline_daily_schedule_migrated')) {
+      const legacyData = localStorage.getItem('timeline_schedule_autosave');
+      if (legacyData) {
+        savedDataStr = legacyData;
+        localStorage.setItem(scheduleKey, legacyData);
+      }
+      localStorage.setItem('timeline_daily_schedule_migrated', 'true');
+    }
+
     if (!savedDataStr) {
-      isTimelineInitialized = true; // 沒有存檔，直接完成初始化
+      // 新日期沒有資料時顯示空白行程，而不是沿用前一天的貼圖。
+      isLoadingFromStorage = true;
+      imagesContainer.innerHTML = '';
+      isLoadingFromStorage = false;
+      isTimelineInitialized = true;
+      updateWorkRange();
+      updateTaskProgress();
       return;
     }
 
