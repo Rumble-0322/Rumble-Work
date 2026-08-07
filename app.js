@@ -300,7 +300,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const urgency = content.dataset.urgency || 'normal';
       const urgencyText = { low: '一般', normal: '普通', high: '緊急', urgent: '最緊急' }[urgency] || '普通';
       const dateText = content.dataset.documentDate || '未設定日期';
-      content.innerHTML = `${supervisorBadge}<div class="document-card-header"><span class="document-card-type">公文事項</span><span class="document-urgency urgency-${urgency}">${urgencyText}</span></div><div class="text-sticker-inner">${formatMarkdownLinks(rawText)}</div><div class="document-card-meta"><span>${dateText}</span><span>雙擊編輯</span></div>`;
+      content.innerHTML = `${supervisorBadge}<div class="document-card-header"><span class="document-card-type">公文事項</span><span class="document-urgency urgency-${urgency}">${urgencyText}</span></div><div class="text-sticker-inner">${formatMarkdownLinks(rawText)}</div><div class="document-card-meta"><span>${dateText}</span><button type="button" class="document-edit-button" data-action="edit">編輯</button></div>`;
     };
     renderTextContent(text);
     content.style.setProperty('--sticker-text-color', localStorage.getItem('timeline_text_color') || '#5b4032');
@@ -381,7 +381,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // 雙擊編輯文字
-    wrapper.addEventListener('dblclick', (e) => {
+    const openEditor = (e) => {
       e.stopPropagation();
       // 如果已經在編輯狀態中則跳過
       if (wrapper.querySelector('.text-sticker-editor')) return;
@@ -422,6 +422,13 @@ document.addEventListener('DOMContentLoaded', () => {
       };
 
       editor.addEventListener('submit', (evt) => { evt.preventDefault(); finishEditing(); });
+    };
+
+    // 保留雙擊操作，同時提供按鈕，避免拖曳手勢或裝置事件使雙擊失效。
+    wrapper.addEventListener('dblclick', openEditor);
+    content.addEventListener('dblclick', openEditor);
+    wrapper.addEventListener('click', (e) => {
+      if (e.target.closest('.document-edit-button')) openEditor(e);
     });
 
     // 初始化拖曳與等比例格線吸附縮放 (傳入文字高寬比)
@@ -457,6 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
         e.target.classList.contains('sticker-checkbox') ||
         e.target.classList.contains('sticker-btn-delete') || 
         e.target.classList.contains('sticker-resize-handle') ||
+        e.target.closest('.document-edit-button') ||
         e.target.closest('.text-sticker-editor') ||
         e.target.tagName.toLowerCase() === 'a' ||
         e.target.closest('a')
@@ -1984,6 +1992,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btnGoogleLogin.addEventListener('click', () => {
       authMessage.textContent = '尚未設定 Firebase。請填入 firebase-config.js 的 apiKey、authDomain、projectId 與 appId 後重新整理頁面。';
     });
+
   } else {
     btnGoogleLogin.addEventListener('click', async () => {
       try {
