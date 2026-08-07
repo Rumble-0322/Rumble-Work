@@ -1271,6 +1271,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const apiKeyInput = document.getElementById('apiKeyInput');
   const aiModelSelect = document.getElementById('aiModelSelect');
   const discordWebhookInput = document.getElementById('discordWebhookInput');
+  // 這兩個模型可直接使用 Google AI Studio 的免費 Gemini API Key，且支援圖片輸入。
+  const freeGeminiModels = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
+  const defaultGeminiModel = 'gemini-3.5-flash-lite';
 
   // 載入已儲存的 API Key、模型與 Discord Webhook URL
   const savedApiKey = localStorage.getItem('gemini_api_key');
@@ -1278,8 +1281,13 @@ document.addEventListener('DOMContentLoaded', () => {
     apiKeyInput.value = savedApiKey;
   }
   const savedModel = localStorage.getItem('gemini_model');
-  if (savedModel && aiModelSelect) {
-    aiModelSelect.value = savedModel;
+  if (aiModelSelect) {
+    // 舊版曾儲存已淘汰或需付費的模型時，改回免費預設，避免直接呼叫失敗。
+    const modelToUse = freeGeminiModels.includes(savedModel) ? savedModel : defaultGeminiModel;
+    aiModelSelect.value = modelToUse;
+    if (savedModel !== modelToUse) {
+      localStorage.setItem('gemini_model', modelToUse);
+    }
   }
   const savedDiscordWebhook = localStorage.getItem('discord_webhook_url');
   if (savedDiscordWebhook && discordWebhookInput) {
@@ -1487,7 +1495,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnCopyReport) btnCopyReport.style.display = 'none';
       if (btnDiscordPublish) btnDiscordPublish.style.display = 'none';
 
-      const selectedModelName = aiModelSelect ? aiModelSelect.value : 'gemini-2.0-flash';
+      const selectedModelName = aiModelSelect ? aiModelSelect.value : defaultGeminiModel;
       const selectedSupervisor = supervisorSelect ? supervisorSelect.value : '鄒組長';
       const supervisorPrompt = selectedSupervisor
         ? `本日報的呈報主管是「${selectedSupervisor}」，請在日報開頭標示「呈報主管：${selectedSupervisor}」。`
@@ -1559,7 +1567,8 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // 呼叫所選的 Gemini API 模型
-        const url = `https://generativelanguage.googleapis.com/v1/models/${selectedModelName}:generateContent?key=${apiKey}`;
+        // v1beta 是 Gemini Developer API 的最新相容 REST 端點，能使用 AI Studio 的免費 API Key。
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const response = await fetch(url, {
           method: 'POST',
           headers: {
@@ -1607,14 +1616,14 @@ document.addEventListener('DOMContentLoaded', () => {
 <div style="background: rgba(253, 67, 25, 0.1); border: 1px solid var(--accent-color); padding: 12px 16px; border-radius: 8px; margin-bottom: 15px;">
   <span style="font-weight: bold; color: #FD4319;">⚠️ 額度已達上限 / 模型未啟用：</span><br>
   這代表您的 API Key 對於目前選擇的模型 <strong>${selectedModelName}</strong> <strong>沒有免費額度（額度限制為 0）</strong>或今日額度已用盡。<br>
-  請關閉此視窗，在左側「🤖 AI 報告設定」中，<strong>切換為「Gemini 2.5 Flash」或「Gemini 2.5 Pro」</strong> 重新嘗試！
+  請稍後再試，或在左側「🤖 AI 報告設定」中切換為 <strong>Gemini 3.5 Flash（免費額度）</strong> 重新嘗試！
 </div>`;
           } else if (errMessageLower.includes('high demand') || errMessageLower.includes('resource_exhausted') || errMessageLower.includes('rate limit') || errMessageLower.includes('429')) {
             friendlyTip = `
 <div style="background: rgba(253, 67, 25, 0.1); border: 1px solid var(--accent-color); padding: 12px 16px; border-radius: 8px; margin-bottom: 15px;">
   <span style="font-weight: bold; color: #FD4319;">💡 智慧排解指南：</span><br>
   這代表您目前選擇的模型 <strong>${selectedModelName}</strong> 的 Google 免費伺服器正處於<strong>高負載或限流狀態</strong>。
-  請關閉此視窗，並在左側「🤖 AI 報告設定」中，<strong>將「分析 AI 模型」切換為其他模型（例如 2.0 Flash 或 2.5 Pro）</strong> 重新嘗試！
+  請稍後再試，或在左側「🤖 AI 報告設定」中切換為另一個免費模型 <strong>Gemini 3.5 Flash</strong> 重新嘗試！
 </div>`;
           } else {
             friendlyTip = `
