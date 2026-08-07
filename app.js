@@ -445,6 +445,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let startLeft, startTop;
     let startWidth, startHeight;
     let changed = false;
+    const movementThreshold = 3;
 
     // 點擊 wrapper 觸發拖曳與置於最上層
     wrapper.addEventListener('pointerdown', (e) => {
@@ -464,6 +465,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       isDragging = true;
+      changed = false;
       wrapper.classList.add('active');
       wrapper.setPointerCapture(e.pointerId);
 
@@ -478,6 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
     resizeHandle.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       isResizing = true;
+      changed = false;
       resizeHandle.setPointerCapture(e.pointerId);
 
       startX = e.clientX;
@@ -496,6 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isDragging) {
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
+        if (Math.abs(dx) > movementThreshold || Math.abs(dy) > movementThreshold) changed = true;
 
         let newLeft = startLeft + dx;
         let newTop = startTop + dy;
@@ -535,6 +539,7 @@ document.addEventListener('DOMContentLoaded', () => {
       else if (isResizing) {
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
+        if (Math.abs(dx) > movementThreshold || Math.abs(dy) > movementThreshold) changed = true;
 
         const totalRows = 10;
         const rowHeight = containerHeight / totalRows;
@@ -601,6 +606,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       if (changed && isTimelineInitialized) {
         saveToLocalStorage();
+        changed = false;
       }
     };
 
