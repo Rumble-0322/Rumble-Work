@@ -432,7 +432,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // 初始化拖曳與等比例格線吸附縮放 (傳入文字高寬比)
-    initDragAndResize(wrapper, resizeHandle, textAspectRatio);
+    initDragAndResize(wrapper, resizeHandle, textAspectRatio, openEditor);
     if (isTimelineInitialized && !hasSavedLayout) saveToLocalStorage();
   }
 
@@ -444,7 +444,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 4. 實作流暢的拖曳與縮放邏輯 (使用 PointerEvents 支援滑鼠與觸控)
-  function initDragAndResize(wrapper, resizeHandle, aspectRatio) {
+  function initDragAndResize(wrapper, resizeHandle, aspectRatio, onDoubleActivate = null) {
     let isDragging = false;
     let isResizing = false;
 
@@ -452,6 +452,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let startLeft, startTop;
     let startWidth, startHeight;
     let changed = false;
+    let lastStationaryTapAt = 0;
+    let stationaryTapTimer = null;
     const movementThreshold = 3;
 
     // 點擊 wrapper 觸發拖曳與置於最上層
@@ -597,24 +599,39 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 全域 pointerup 結束拖曳與縮放
     const endInteraction = (e) => {
+      const endedDrag = isDragging;
+      const didMove = changed;
       if (isDragging) {
         isDragging = false;
         wrapper.classList.remove('active');
-        changed = true; // 拖曳結束也必須標記已改變，否則拖曳後不會自動存檔！
         try {
           wrapper.releasePointerCapture(e.pointerId);
         } catch(err) {}
       }
       if (isResizing) {
         isResizing = false;
-        changed = true;
         try {
           resizeHandle.releasePointerCapture(e.pointerId);
         } catch(err) {}
       }
-      if (changed && isTimelineInitialized) {
+      if (didMove && isTimelineInitialized) {
         saveToLocalStorage();
         changed = false;
+      }
+
+      // 在第二次沒有移動的點擊結束時立即開啟編輯器。
+      // 這比 dblclick 更可靠，因為拖曳用的 Pointer Capture 有時會讓瀏覽器不送出 dblclick。
+      if (endedDrag && !didMove && onDoubleActivate) {
+        const now = performance.now();
+        if (lastStationaryTapAt && now - lastStationaryTapAt <= 500) {
+          if (stationaryTapTimer) clearTimeout(stationaryTapTimer);
+          lastStationaryTapAt = 0;
+          onDoubleActivate(e);
+        } else {
+          lastStationaryTapAt = now;
+          if (stationaryTapTimer) clearTimeout(stationaryTapTimer);
+          stationaryTapTimer = setTimeout(() => { lastStationaryTapAt = 0; }, 500);
+        }
       }
     };
 
