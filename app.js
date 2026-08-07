@@ -660,8 +660,8 @@ document.addEventListener('DOMContentLoaded', () => {
               top: sticker.top,
               completed: sticker.completed || false,
               title: sticker.title || sticker.text,
-              documentDate: selectedToolbarDate,
-              scheduleDate: selectedToolbarDate,
+              documentDate: selectedDate,
+              scheduleDate: selectedDate,
               urgency: sticker.urgency || 'normal'
             });
           } else {
@@ -672,7 +672,7 @@ document.addEventListener('DOMContentLoaded', () => {
               top: sticker.top,
               completed: sticker.completed || false,
               note: sticker.note || '',
-              scheduleDate: selectedToolbarDate
+              scheduleDate: selectedDate
             });
           }
         });
@@ -767,18 +767,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const taskManagerBackdrop = document.getElementById('taskManagerBackdrop');
   const taskManagerList = document.getElementById('taskManagerList');
   const btnCloseTaskManager = document.getElementById('btnCloseTaskManager');
-  let selectedToolbarDate = localStorage.getItem('timeline_selected_date') || '';
+  // 所有事項讀寫唯一依據：目前使用者在行事曆選取的 YYYY-MM-DD 日期。
+  let selectedDate = localStorage.getItem('timeline_selected_date') || '';
+
+  function normalizeDate(value) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(value || '') ? value : new Date().toISOString().slice(0, 10);
+  }
 
   if (toolbarDateInput) {
-    toolbarDateInput.value = selectedToolbarDate || new Date().toISOString().slice(0, 10);
-    selectedToolbarDate = toolbarDateInput.value;
+    selectedDate = normalizeDate(selectedDate);
+    toolbarDateInput.value = selectedDate;
     toolbarDateInput.addEventListener('change', () => {
       // 先寫入原日期，避免使用者切換日期時遺失尚未按下儲存的修改。
       if (isTimelineInitialized) saveToLocalStorage();
-      selectedToolbarDate = toolbarDateInput.value;
-      localStorage.setItem('timeline_selected_date', selectedToolbarDate);
-      loadFromLocalStorage();
-      updateTime();
+      renderTasks(toolbarDateInput.value);
     });
   }
 
@@ -841,6 +843,22 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // 日期切換的唯一渲染入口：先清空舊 DOM，再只載入 selectedDate 的事項。
+  function renderTasks(date) {
+    selectedDate = normalizeDate(date);
+    if (toolbarDateInput) toolbarDateInput.value = selectedDate;
+    localStorage.setItem('timeline_selected_date', selectedDate);
+
+    isLoadingFromStorage = true;
+    imagesContainer.innerHTML = '';
+    updateTaskProgress();
+    refreshTaskManager();
+    isLoadingFromStorage = false;
+
+    loadFromLocalStorage();
+    updateTime();
+  }
+
   if (btnManageTasks && taskManagerBackdrop) {
     btnManageTasks.addEventListener('click', () => {
       refreshTaskManager();
@@ -854,7 +872,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function updateTime() {
     const now = new Date();
-    const displayDate = selectedToolbarDate ? new Date(`${selectedToolbarDate}T00:00:00`) : now;
+    const displayDate = selectedDate ? new Date(`${selectedDate}T00:00:00`) : now;
 
     // 更新左側的日期和時間文字
     const year = displayDate.getFullYear();
@@ -1066,7 +1084,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 9. 依日期本地儲存 (Autosave) 與重置功能
   function getScheduleStorageKey() {
-    const dateKey = selectedToolbarDate || toolbarDateInput?.value || new Date().toISOString().slice(0, 10);
+    const dateKey = selectedDate || toolbarDateInput?.value || new Date().toISOString().slice(0, 10);
     return `timeline_schedule_${dateKey}`;
   }
 
@@ -1100,7 +1118,7 @@ document.addEventListener('DOMContentLoaded', () => {
           type: 'image',
           src: img.src,
           note: wrapper.dataset.note || '',
-          scheduleDate: wrapper.dataset.scheduleDate || selectedToolbarDate,
+          scheduleDate: wrapper.dataset.scheduleDate || selectedDate,
           leftPct: leftPct,
           topPct: topPct,
           widthPct: widthPct,
@@ -1116,7 +1134,7 @@ document.addEventListener('DOMContentLoaded', () => {
           title: content?.dataset.rawText || '',
           documentDate: content?.dataset.documentDate || '',
           urgency: content?.dataset.urgency || 'normal',
-          scheduleDate: wrapper.dataset.scheduleDate || selectedToolbarDate,
+          scheduleDate: wrapper.dataset.scheduleDate || selectedDate,
           leftPct: leftPct,
           topPct: topPct,
           widthPct: widthPct,
@@ -1146,7 +1164,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (loadVersion !== scheduleLoadVersion) return;
 
     const scheduleKey = getScheduleStorageKey();
-    const selectedDate = selectedToolbarDate || toolbarDateInput?.value || '';
+    const dateToRender = selectedDate || toolbarDateInput?.value || '';
     let savedDataStr = localStorage.getItem(scheduleKey);
 
     // 僅在首次升級時，將舊版單一行程搬到目前選取的日期，避免影響其他日期。
@@ -1195,8 +1213,8 @@ document.addEventListener('DOMContentLoaded', () => {
       importedData.stickers
         .filter((sticker) => {
           // 舊資料沒有 scheduleDate 時，以文字卡本身的日期判斷；仍沒有日期才視為目前儲存鍵的資料。
-          const itemDate = sticker.scheduleDate || sticker.documentDate || selectedDate;
-          return itemDate === selectedDate;
+          const itemDate = sticker.scheduleDate || sticker.documentDate || dateToRender;
+          return itemDate === dateToRender;
         })
         .forEach(sticker => {
         // 相容舊版本備份（舊版以 width, height, left, top 絕對 px 字串儲存）
@@ -1220,7 +1238,7 @@ document.addEventListener('DOMContentLoaded', () => {
           left: `${leftPx}px`,
           top: `${topPx}px`,
           completed: sticker.completed || false,
-          scheduleDate: sticker.scheduleDate || sticker.documentDate || selectedDate,
+          scheduleDate: sticker.scheduleDate || sticker.documentDate || dateToRender,
           loadVersion
         };
 
@@ -1858,7 +1876,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 載入完成時先執行自動還原，並標記初始化完成
-  loadFromLocalStorage();
+  renderTasks(selectedDate);
 
   // 初始化天氣模組
   initWeather();
