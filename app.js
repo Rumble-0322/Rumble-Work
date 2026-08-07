@@ -71,10 +71,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const authScreen = document.getElementById('authScreen');
   const authMessage = document.getElementById('authMessage');
   const btnGoogleLogin = document.getElementById('btnGoogleLogin');
+  const btnGuestStart = document.getElementById('btnGuestStart');
   const btnLogout = document.getElementById('btnLogout');
   const authUserControls = document.getElementById('authUserControls');
   const authUserName = document.getElementById('authUserName');
+  const guestDataNotice = document.getElementById('guestDataNotice');
   let currentUser = null;
+  let isGuestMode = false;
+  const guestSchedules = new Map();
   let unsubscribeTasks = null;
   let loadedTaskIds = new Set();
 
@@ -108,7 +112,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 2. 監聽貼上事件 (Paste Event)
   window.addEventListener('paste', (event) => {
-    if (!currentUser) return;
+    if (!currentUser && !isGuestMode) return;
     const items = (event.clipboardData || event.originalEvent.clipboardData).items;
     
     for (const item of items) {
@@ -643,7 +647,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 4.5 雙擊畫布空白處建立文字貼圖
   imagesContainer.addEventListener('dblclick', (e) => {
-    if (!currentUser) return;
+    if (!currentUser && !isGuestMode) return;
     if (e.target !== imagesContainer) return; // 確保點擊在空白背景上
     
     const rect = imagesContainer.getBoundingClientRect();
@@ -843,7 +847,7 @@ document.addEventListener('DOMContentLoaded', () => {
       content.style.setProperty('--sticker-text-color', color);
     });
     if (textColorPicker) textColorPicker.value = color;
-    localStorage.setItem('timeline_text_color', color);
+    if (!isGuestMode) localStorage.setItem('timeline_text_color', color);
   }
 
   if (textColorPicker) textColorPicker.addEventListener('input', () => applyTextColor(textColorPicker.value));
@@ -901,7 +905,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderTasks(date) {
     selectedDate = normalizeDate(date);
     if (toolbarDateInput) toolbarDateInput.value = selectedDate;
-    localStorage.setItem('timeline_selected_date', selectedDate);
+    if (!isGuestMode) localStorage.setItem('timeline_selected_date', selectedDate);
 
     isLoadingFromStorage = true;
     imagesContainer.innerHTML = '';
@@ -1209,6 +1213,12 @@ document.addEventListener('DOMContentLoaded', () => {
       stickers: stickersData
     };
 
+    if (isGuestMode) {
+      // 訪客資料僅保留在目前頁面的記憶體，絕不寫入瀏覽器或雲端儲存空間。
+      guestSchedules.set(selectedDate, structuredClone(backupData));
+      return;
+    }
+
     syncScheduleToFirestore(backupData);
   }
 
@@ -1243,6 +1253,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function loadFromLocalStorage() {
+    if (isGuestMode) {
+      if (unsubscribeTasks) {
+        unsubscribeTasks();
+        unsubscribeTasks = null;
+      }
+      loadedTaskIds = new Set();
+      renderScheduleFromCache();
+      return;
+    }
     if (!currentUser || !db) {
       imagesContainer.innerHTML = '';
       updateTaskProgress();
@@ -1277,12 +1296,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (loadVersion !== scheduleLoadVersion) return;
 
-    const scheduleKey = getScheduleStorageKey();
     const dateToRender = selectedDate || toolbarDateInput?.value || '';
-    let savedDataStr = localStorage.getItem(scheduleKey);
+    const scheduleKey = getScheduleStorageKey();
+    const guestData = guestSchedules.get(dateToRender);
+    let savedDataStr = isGuestMode
+      ? (guestData ? JSON.stringify(guestData) : '')
+      : localStorage.getItem(scheduleKey);
 
     // 僅在首次升級時，將舊版單一行程搬到目前選取的日期，避免影響其他日期。
-    if (!savedDataStr && !localStorage.getItem('timeline_daily_schedule_migrated')) {
+    if (!isGuestMode && !savedDataStr && !localStorage.getItem('timeline_daily_schedule_migrated')) {
       const legacyData = localStorage.getItem('timeline_schedule_autosave');
       if (legacyData) {
         savedDataStr = legacyData;
@@ -2003,6 +2025,42 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshTaskManager();
   }
 
+  function startGuestMode() {
+    if (unsubscribeTasks) {
+      unsubscribeTasks();
+      unsubscribeTasks = null;
+    }
+    currentUser = null;
+    isGuestMode = true;
+    guestSchedules.clear();
+    loadedTaskIds = new Set();
+    selectedDate = normalizeDate(new Date().toISOString().slice(0, 10));
+    document.body.classList.remove('signed-out');
+    authUserControls.hidden = false;
+    authUserName.textContent = '訪客模式';
+    guestDataNotice.hidden = false;
+    renderTasks(selectedDate);
+  }
+
+  function endGuestMode() {
+    isGuestMode = false;
+    guestSchedules.clear();
+    loadedTaskIds = new Set();
+    guestDataNotice.hidden = true;
+    authUserControls.hidden = true;
+    document.body.classList.add('signed-out');
+    clearSignedOutTimeline();
+  }
+
+  btnGuestStart.addEventListener('click', startGuestMode);
+  btnLogout.addEventListener('click', () => {
+    if (isGuestMode) {
+      endGuestMode();
+      return;
+    }
+    if (auth) signOut(auth);
+  });
+
   if (!hasFirebaseConfig) {
     document.body.classList.add('signed-out');
     authMessage.textContent = '請先在 firebase-config.js 填入 Firebase 網頁設定值。';
@@ -2013,13 +2071,14 @@ document.addEventListener('DOMContentLoaded', () => {
   } else {
     btnGoogleLogin.addEventListener('click', async () => {
       try {
+        if (isGuestMode) endGuestMode();
         await signInWithPopup(auth, new GoogleAuthProvider());
       } catch (error) {
         authMessage.textContent = `登入失敗：${error.message}`;
       }
     });
-    btnLogout.addEventListener('click', () => signOut(auth));
     onAuthStateChanged(auth, (user) => {
+      if (isGuestMode) return;
       currentUser = user;
       document.body.classList.toggle('signed-out', !user);
       authUserControls.hidden = !user;

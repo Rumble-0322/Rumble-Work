@@ -2800,7 +2800,7 @@ body.signed-out .ai-modal-backdrop { display: none !important; }
 
 .auth-card h1 { margin: 0 0 12px; }
 .auth-card p { margin: 0 0 24px; }
-.auth-google-button, .auth-user-controls button {
+.auth-google-button, .auth-guest-button, .auth-user-controls button {
   border: 0;
   border-radius: 10px;
   padding: 11px 16px;
@@ -2811,5 +2811,7 @@ body.signed-out .ai-modal-backdrop { display: none !important; }
   color: #5b4032;
   box-shadow: 0 2px 8px rgba(0,0,0,.14);
 }
+.auth-guest-button { margin-top: 12px; background: rgba(255,255,255,.72); }
 .auth-google-button:disabled { opacity: .6; cursor: not-allowed; }
 .auth-user-controls { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.guest-data-notice { margin: 0 0 0 auto; color: var(--text-muted); font-size: .72rem; }
