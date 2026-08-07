@@ -9,6 +9,7 @@ const auth = firebaseApp ? getAuth(firebaseApp) : null;
 const db = firebaseApp ? getFirestore(firebaseApp) : null;
 
 document.addEventListener('DOMContentLoaded', () => {
+  let isGuestMode = false;
   // 主題切換：記住使用者上次選擇，預設為奶茶暖色。
   const themeChoices = document.querySelectorAll('[data-theme-choice]');
   const savedTheme = localStorage.getItem('clipboardTimelineTheme');
@@ -21,7 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
       button.classList.toggle('active', isActive);
       button.setAttribute('aria-pressed', String(isActive));
     });
-    localStorage.setItem('clipboardTimelineTheme', theme);
+    if (!isGuestMode) localStorage.setItem('clipboardTimelineTheme', theme);
   }
 
   themeChoices.forEach((button) => {
@@ -77,7 +78,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const authUserName = document.getElementById('authUserName');
   const guestDataNotice = document.getElementById('guestDataNotice');
   let currentUser = null;
-  let isGuestMode = false;
   const guestSchedules = new Map();
   let unsubscribeTasks = null;
   let loadedTaskIds = new Set();
@@ -1497,21 +1497,21 @@ document.addEventListener('DOMContentLoaded', () => {
   // 儲存 API Key
   if (apiKeyInput) {
     apiKeyInput.addEventListener('input', () => {
-      localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
+      if (!isGuestMode) localStorage.setItem('gemini_api_key', apiKeyInput.value.trim());
     });
   }
 
   // 儲存選擇的模型
   if (aiModelSelect) {
     aiModelSelect.addEventListener('change', () => {
-      localStorage.setItem('gemini_model', aiModelSelect.value);
+      if (!isGuestMode) localStorage.setItem('gemini_model', aiModelSelect.value);
     });
   }
 
   // 儲存 Discord Webhook URL
   if (discordWebhookInput) {
     discordWebhookInput.addEventListener('input', () => {
-      localStorage.setItem('discord_webhook_url', discordWebhookInput.value.trim());
+      if (!isGuestMode) localStorage.setItem('discord_webhook_url', discordWebhookInput.value.trim());
     });
   }
 
