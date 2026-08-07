@@ -54,6 +54,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   let isTimelineInitialized = false;
   let isLoadingFromStorage = false;
+  // 每次切換日期都建立新的載入版本，避免前一日圖片延遲載入後混進目前畫面。
+  let scheduleLoadVersion = 0;
   const timelineGrid = document.getElementById('timelineGrid');
   const imagesContainer = document.getElementById('imagesContainer');
 
@@ -109,6 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
     wrapper.className = 'sticker-wrapper';
     wrapper.dataset.type = 'image';
     wrapper.dataset.note = savedState?.note || '';
+    wrapper.dataset.scheduleDate = savedState?.scheduleDate || toolbarDateInput?.value || '';
 
     if (savedState && savedState.completed) {
       wrapper.classList.add('completed');
@@ -186,6 +189,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 圖片載入完成後設定定位與大小
     img.onload = () => {
+      // 若使用者已切換到其他日期，捨棄前一次載入中的圖片。
+      if (savedState?.loadVersion && savedState.loadVersion !== scheduleLoadVersion) {
+        wrapper.remove();
+        return;
+      }
       const containerWidth = imagesContainer.clientWidth;
       const containerHeight = imagesContainer.clientHeight;
       const imageAspectRatio = img.naturalHeight / img.naturalWidth;
@@ -247,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const wrapper = document.createElement('div');
     wrapper.className = 'sticker-wrapper';
     wrapper.dataset.type = 'text';
+    wrapper.dataset.scheduleDate = savedState?.scheduleDate || toolbarDateInput?.value || '';
     const assignedSupervisor = savedState?.supervisor || '';
     const hasSavedLayout = Boolean(savedState?.width && savedState?.height);
     if (assignedSupervisor) wrapper.dataset.supervisor = assignedSupervisor;
@@ -259,7 +268,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const content = document.createElement('div');
     content.className = 'text-sticker-content';
     content.dataset.rawText = savedState?.title || text;
-    content.dataset.documentDate = savedState?.documentDate || (toolbarDateInput?.value || '');
+    // 事項日期一律綁定目前行事曆日期，作為資料篩選的依據。
+    content.dataset.documentDate = savedState?.documentDate || wrapper.dataset.scheduleDate;
     content.dataset.urgency = savedState?.urgency || 'normal';
     const renderTextContent = (rawText) => {
       const supervisorBadge = assignedSupervisor
@@ -362,7 +372,9 @@ document.addEventListener('DOMContentLoaded', () => {
       titleInput.value = content.dataset.rawText || '';
       const dateInput = document.createElement('input');
       dateInput.type = 'date';
-      dateInput.value = content.dataset.documentDate || '';
+      dateInput.value = wrapper.dataset.scheduleDate;
+      dateInput.disabled = true;
+      dateInput.title = '事項日期由上方行事曆日期決定';
       const urgencyInput = document.createElement('select');
       [['low', '一般'], ['normal', '普通'], ['high', '緊急'], ['urgent', '最緊急']].forEach(([value, label]) => urgencyInput.add(new Option(label, value, false, value === (content.dataset.urgency || 'normal'))));
       const saveButton = document.createElement('button');
@@ -378,7 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const finishEditing = () => {
         const newText = titleInput.value.trim() || '未命名公文事項';
         content.dataset.rawText = newText;
-        content.dataset.documentDate = dateInput.value;
+        content.dataset.documentDate = wrapper.dataset.scheduleDate;
         content.dataset.urgency = urgencyInput.value;
         renderTextContent(newText);
         if (wrapper.contains(editor)) {
@@ -648,7 +660,8 @@ document.addEventListener('DOMContentLoaded', () => {
               top: sticker.top,
               completed: sticker.completed || false,
               title: sticker.title || sticker.text,
-              documentDate: sticker.documentDate || '',
+              documentDate: selectedToolbarDate,
+              scheduleDate: selectedToolbarDate,
               urgency: sticker.urgency || 'normal'
             });
           } else {
@@ -658,7 +671,8 @@ document.addEventListener('DOMContentLoaded', () => {
               left: sticker.left,
               top: sticker.top,
               completed: sticker.completed || false,
-              note: sticker.note || ''
+              note: sticker.note || '',
+              scheduleDate: selectedToolbarDate
             });
           }
         });
@@ -689,6 +703,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         updateWorkRange();
         updateTaskProgress();
+        saveToLocalStorage();
 
       } catch (err) {
         alert('解析檔案失敗，請確認檔案格式是否正確！');
@@ -756,6 +771,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (toolbarDateInput) {
     toolbarDateInput.value = selectedToolbarDate || new Date().toISOString().slice(0, 10);
+    selectedToolbarDate = toolbarDateInput.value;
     toolbarDateInput.addEventListener('change', () => {
       // 先寫入原日期，避免使用者切換日期時遺失尚未按下儲存的修改。
       if (isTimelineInitialized) saveToLocalStorage();
@@ -1084,6 +1100,7 @@ document.addEventListener('DOMContentLoaded', () => {
           type: 'image',
           src: img.src,
           note: wrapper.dataset.note || '',
+          scheduleDate: wrapper.dataset.scheduleDate || selectedToolbarDate,
           leftPct: leftPct,
           topPct: topPct,
           widthPct: widthPct,
@@ -1099,6 +1116,7 @@ document.addEventListener('DOMContentLoaded', () => {
           title: content?.dataset.rawText || '',
           documentDate: content?.dataset.documentDate || '',
           urgency: content?.dataset.urgency || 'normal',
+          scheduleDate: wrapper.dataset.scheduleDate || selectedToolbarDate,
           leftPct: leftPct,
           topPct: topPct,
           widthPct: widthPct,
@@ -1120,8 +1138,15 @@ document.addEventListener('DOMContentLoaded', () => {
     localStorage.setItem(getScheduleStorageKey(), JSON.stringify(backupData));
   }
 
-  function loadFromLocalStorage() {
+  function loadFromLocalStorage(loadVersion = null) {
+    if (loadVersion === null) {
+      scheduleLoadVersion += 1;
+      loadVersion = scheduleLoadVersion;
+    }
+    if (loadVersion !== scheduleLoadVersion) return;
+
     const scheduleKey = getScheduleStorageKey();
+    const selectedDate = selectedToolbarDate || toolbarDateInput?.value || '';
     let savedDataStr = localStorage.getItem(scheduleKey);
 
     // 僅在首次升級時，將舊版單一行程搬到目前選取的日期，避免影響其他日期。
@@ -1150,7 +1175,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 如果容器尚未渲染好（尺寸為 0），則延遲 100ms 再載入，確保能精確算出像素定位
     if (containerWidth === 0 || containerHeight === 0) {
-      setTimeout(loadFromLocalStorage, 100);
+      setTimeout(() => loadFromLocalStorage(loadVersion), 100);
       return;
     }
 
@@ -1167,7 +1192,13 @@ document.addEventListener('DOMContentLoaded', () => {
       imagesContainer.innerHTML = '';
 
       // 還原貼圖
-      importedData.stickers.forEach(sticker => {
+      importedData.stickers
+        .filter((sticker) => {
+          // 舊資料沒有 scheduleDate 時，以文字卡本身的日期判斷；仍沒有日期才視為目前儲存鍵的資料。
+          const itemDate = sticker.scheduleDate || sticker.documentDate || selectedDate;
+          return itemDate === selectedDate;
+        })
+        .forEach(sticker => {
         // 相容舊版本備份（舊版以 width, height, left, top 絕對 px 字串儲存）
         let leftPx, topPx, widthPx, heightPx;
         
@@ -1188,7 +1219,9 @@ document.addEventListener('DOMContentLoaded', () => {
           height: `${heightPx}px`,
           left: `${leftPx}px`,
           top: `${topPx}px`,
-          completed: sticker.completed || false
+          completed: sticker.completed || false,
+          scheduleDate: sticker.scheduleDate || sticker.documentDate || selectedDate,
+          loadVersion
         };
 
         if (sticker.type === 'text') {
@@ -1196,7 +1229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ...statePayload,
             supervisor: sticker.supervisor || '',
             title: sticker.title || sticker.text,
-            documentDate: sticker.documentDate || '',
+            documentDate: statePayload.scheduleDate,
             urgency: sticker.urgency || 'normal'
           });
         } else {
