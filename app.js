@@ -1975,7 +1975,9 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!hasFirebaseConfig) {
     document.body.classList.add('signed-out');
     authMessage.textContent = '請先在 firebase-config.js 填入 Firebase 網頁設定值。';
-    btnGoogleLogin.disabled = true;
+    btnGoogleLogin.addEventListener('click', () => {
+      authMessage.textContent = '尚未設定 Firebase。請填入 firebase-config.js 的 apiKey、authDomain、projectId 與 appId 後重新整理頁面。';
+    });
   } else {
     btnGoogleLogin.addEventListener('click', async () => {
       try {

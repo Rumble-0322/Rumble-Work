@@ -2809,4 +2809,5 @@ body.signed-out .ai-modal-backdrop { display: none !important; }
   color: #5b4032;
   box-shadow: 0 2px 8px rgba(0,0,0,.14);
 }
+.auth-google-button:disabled { opacity: .6; cursor: not-allowed; }
 .auth-user-controls { margin-left: auto; display: flex; align-items: center; gap: 10px; }
