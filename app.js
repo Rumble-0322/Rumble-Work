@@ -41,6 +41,22 @@ document.addEventListener('DOMContentLoaded', () => {
   const noteContentInput = document.getElementById('noteContentInput');
   const noteSaveStatus = document.getElementById('noteSaveStatus');
   const btnDeleteNote = document.getElementById('btnDeleteNote');
+  const btnUndoLast = document.getElementById('btnUndoLast');
+  const undoToast = document.getElementById('undoToast');
+  const undoToastText = document.getElementById('undoToastText');
+  const btnUndoToast = document.getElementById('btnUndoToast');
+  let lastUndoAction = null;
+  let undoToastTimer = null;
+  const setUndoAction = (message, restore) => {
+    lastUndoAction = restore; btnUndoLast.disabled = false; undoToastText.textContent = message; undoToast.hidden = false;
+    clearTimeout(undoToastTimer); undoToastTimer = setTimeout(() => { undoToast.hidden = true; }, 8000);
+  };
+  const runUndo = () => {
+    if (!lastUndoAction) return;
+    const restore = lastUndoAction; lastUndoAction = null; btnUndoLast.disabled = true; undoToast.hidden = true; clearTimeout(undoToastTimer); restore();
+  };
+  btnUndoLast.addEventListener('click', runUndo);
+  btnUndoToast.addEventListener('click', runUndo);
   let notes = [];
   let activeNoteId = null;
   try { const saved = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]'); notes = Array.isArray(saved) ? saved : []; } catch (error) { console.warn('筆記資料讀取失敗', error); }
@@ -68,7 +84,13 @@ document.addEventListener('DOMContentLoaded', () => {
   notesSearch.addEventListener('input', renderNotes);
   notesModalBackdrop.addEventListener('click', (event) => { if (event.target === notesModalBackdrop) closeNotes(); });
   notesEditor.addEventListener('submit', (event) => { event.preventDefault(); const note = notes.find((item) => item.id === activeNoteId); if (!note) return; note.title = noteTitleInput.value.trim() || '未命名筆記'; note.content = noteContentInput.value.trim(); note.updatedAt = new Date().toISOString(); persistNotes(); renderNotes(); noteSaveStatus.textContent = '已儲存'; });
-  btnDeleteNote.addEventListener('click', () => { if (!activeNoteId) return; notes = notes.filter((item) => item.id !== activeNoteId); activeNoteId = null; persistNotes(); if (notes.length) selectNote(notes[0].id); else selectNote(null); });
+  btnDeleteNote.addEventListener('click', () => {
+    if (!activeNoteId) return;
+    const deletedIndex = notes.findIndex((item) => item.id === activeNoteId); const deletedNote = notes[deletedIndex];
+    if (!deletedNote || !confirm(`確定要刪除筆記「${deletedNote.title || '未命名筆記'}」嗎？`)) return;
+    notes.splice(deletedIndex, 1); activeNoteId = null; persistNotes(); if (notes.length) selectNote(notes[0].id); else selectNote(null);
+    setUndoAction('筆記已刪除', () => { notes.splice(deletedIndex, 0, deletedNote); persistNotes(); openNotes(deletedNote.id); });
+  });
   renderNotes();
 
   // 隨機名人佳句設定
@@ -237,9 +259,17 @@ document.addEventListener('DOMContentLoaded', () => {
     deleteBtn.title = '刪除圖片';
     deleteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (!confirm('確定要刪除這張圖片嗎？')) return;
+      const parent = wrapper.parentNode;
+      const nextSibling = wrapper.nextSibling;
       wrapper.remove();
       updateTaskProgress();
       if (isTimelineInitialized) saveToLocalStorage();
+      setUndoAction('圖片已刪除', () => {
+        parent.insertBefore(wrapper, nextSibling);
+        updateTaskProgress();
+        if (isTimelineInitialized) saveToLocalStorage();
+      });
     });
 
     // 建立縮放把手
@@ -369,10 +399,18 @@ document.addEventListener('DOMContentLoaded', () => {
       event.stopPropagation();
       const existing = notes.find((note) => note.sourceTaskId === wrapper.dataset.taskId);
       if (existing) {
+        if (!confirm(`確定要取消「${existing.title || '未命名事項'}」的筆記嗎？`)) return;
+        const deletedIndex = notes.findIndex((note) => note.id === existing.id);
         notes = notes.filter((note) => note.id !== existing.id);
         if (activeNoteId === existing.id) activeNoteId = null;
         persistNotes();
         renderNotes();
+        setUndoAction('已取消加入筆記', () => {
+          notes.splice(deletedIndex, 0, existing);
+          activeNoteId = existing.id;
+          persistNotes();
+          renderNotes();
+        });
         return;
       }
       const rawText = (content.dataset.rawText || content.textContent || '未命名事項').trim();
@@ -388,9 +426,20 @@ document.addEventListener('DOMContentLoaded', () => {
     deleteBtn.title = '刪除文字';
     deleteBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      const taskTitle = content.dataset.rawText || '未命名事項';
+      if (!confirm(`確定要刪除事項「${taskTitle}」嗎？`)) return;
+      const parent = wrapper.parentNode;
+      const nextSibling = wrapper.nextSibling;
       wrapper.remove();
       updateTaskProgress();
       if (isTimelineInitialized) saveToLocalStorage();
+      refreshTaskManager();
+      setUndoAction('事項已刪除', () => {
+        parent.insertBefore(wrapper, nextSibling);
+        updateTaskProgress();
+        if (isTimelineInitialized) saveToLocalStorage();
+        refreshTaskManager();
+      });
     });
 
     // 建立縮放把手
@@ -954,10 +1003,20 @@ document.addEventListener('DOMContentLoaded', () => {
       remove.textContent = '×';
       remove.setAttribute('aria-label', '刪除事項');
       remove.addEventListener('click', () => {
+        const taskTitle = content?.dataset.rawText || '未命名事項';
+        if (!confirm(`確定要刪除事項「${taskTitle}」嗎？`)) return;
+        const parent = task.parentNode;
+        const nextSibling = task.nextSibling;
         task.remove();
         updateTaskProgress();
         saveToLocalStorage();
         refreshTaskManager();
+        setUndoAction('事項已刪除', () => {
+          parent.insertBefore(task, nextSibling);
+          updateTaskProgress();
+          saveToLocalStorage();
+          refreshTaskManager();
+        });
       });
       item.append(toggle, label, remove);
       taskManagerList.appendChild(item);
@@ -1480,10 +1539,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnReset = document.getElementById('btnReset');
   if (btnReset) {
     btnReset.addEventListener('click', () => {
-      if (confirm('確定要清空時間軸上的所有貼圖與卡片嗎？此動作無法復原。')) {
-        imagesContainer.innerHTML = '';
+      if (confirm('確定要清空時間軸上的所有貼圖與卡片嗎？清空後仍可使用「復原刪除」恢復。')) {
+        const deletedItems = Array.from(imagesContainer.children);
+        deletedItems.forEach((item) => item.remove());
         updateTaskProgress();
         saveToLocalStorage();
+        refreshTaskManager();
+        setUndoAction('時間軸已清空', () => {
+          deletedItems.forEach((item) => imagesContainer.appendChild(item));
+          updateTaskProgress();
+          saveToLocalStorage();
+          refreshTaskManager();
+        });
       }
     });
   }
