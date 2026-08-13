@@ -57,6 +57,20 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   btnUndoLast.addEventListener('click', runUndo);
   btnUndoToast.addEventListener('click', runUndo);
+  document.addEventListener('keydown', (event) => {
+    const isUndoShortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z';
+    if (!isUndoShortcut || !lastUndoAction) return;
+
+    const target = event.target;
+    const isEditingText = target instanceof HTMLElement && (
+      target.isContentEditable ||
+      target.matches('input, textarea, select')
+    );
+    if (isEditingText) return;
+
+    event.preventDefault();
+    runUndo();
+  });
   let notes = [];
   let activeNoteId = null;
   try { const saved = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]'); notes = Array.isArray(saved) ? saved : []; } catch (error) { console.warn('筆記資料讀取失敗', error); }
