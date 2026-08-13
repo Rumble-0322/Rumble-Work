@@ -19,6 +19,88 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   applyTheme(initialTheme);
 
+  const NOTES_STORAGE_KEY = 'clipboard_timeline_notes_v1';
+  const notesModalBackdrop = document.getElementById('notesModalBackdrop');
+  const notesList = document.getElementById('notesList');
+  const notesEmpty = document.getElementById('notesEmpty');
+  const notesCount = document.getElementById('notesCount');
+  const notesSearch = document.getElementById('notesSearch');
+  const notesEditor = document.getElementById('notesEditor');
+  const noteTitleInput = document.getElementById('noteTitleInput');
+  const noteContentInput = document.getElementById('noteContentInput');
+  const noteSaveStatus = document.getElementById('noteSaveStatus');
+  const btnDeleteNote = document.getElementById('btnDeleteNote');
+  let notes = [];
+  let activeNoteId = null;
+
+  try {
+    const savedNotes = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]');
+    notes = Array.isArray(savedNotes) ? savedNotes : [];
+  } catch (error) { console.warn('筆記資料讀取失敗：', error); }
+
+  const persistNotes = () => {
+    localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes));
+    notesCount.textContent = String(notes.length);
+  };
+  const formatNoteTime = (value) => new Intl.DateTimeFormat('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+
+  const selectNote = (id) => {
+    activeNoteId = id;
+    const note = notes.find((item) => item.id === id);
+    noteTitleInput.value = note?.title || '';
+    noteContentInput.value = note?.content || '';
+    btnDeleteNote.disabled = !note;
+    noteSaveStatus.textContent = note ? `最後更新：${formatNoteTime(note.updatedAt)}` : '內容會儲存在這台裝置';
+    renderNotes();
+  };
+
+  const renderNotes = () => {
+    const keyword = notesSearch.value.trim().toLocaleLowerCase('zh-TW');
+    const visibleNotes = [...notes].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).filter((note) => `${note.title} ${note.content}`.toLocaleLowerCase('zh-TW').includes(keyword));
+    notesList.innerHTML = '';
+    visibleNotes.forEach((note) => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = `note-list-item${note.id === activeNoteId ? ' active' : ''}`;
+      const title = document.createElement('strong'); title.textContent = note.title || '未命名筆記';
+      const preview = document.createElement('span'); preview.textContent = note.content.trim().replace(/\s+/g, ' ') || '尚無內容';
+      const time = document.createElement('time'); time.dateTime = note.updatedAt; time.textContent = formatNoteTime(note.updatedAt);
+      button.append(title, preview, time); button.addEventListener('click', () => selectNote(note.id)); notesList.appendChild(button);
+    });
+    notesEmpty.style.display = visibleNotes.length ? 'none' : 'block';
+    notesCount.textContent = String(notes.length);
+  };
+
+  const createNewNote = () => {
+    activeNoteId = null; noteTitleInput.value = ''; noteContentInput.value = ''; btnDeleteNote.disabled = true;
+    noteSaveStatus.textContent = '新筆記尚未儲存'; renderNotes(); noteTitleInput.focus();
+  };
+  const openNotes = (create = false) => {
+    notesModalBackdrop.style.display = 'flex'; document.body.classList.add('notes-open');
+    if (create || !notes.length) createNewNote(); else selectNote(activeNoteId && notes.some((note) => note.id === activeNoteId) ? activeNoteId : notes[0].id);
+  };
+  const closeNotes = () => { notesModalBackdrop.style.display = 'none'; document.body.classList.remove('notes-open'); };
+
+  document.getElementById('btnOpenNotes').addEventListener('click', () => openNotes(false));
+  document.getElementById('btnNewNote').addEventListener('click', () => openNotes(true));
+  document.getElementById('btnCreateNote').addEventListener('click', createNewNote);
+  document.getElementById('btnCloseNotes').addEventListener('click', closeNotes);
+  notesSearch.addEventListener('input', renderNotes);
+  notesModalBackdrop.addEventListener('click', (event) => { if (event.target === notesModalBackdrop) closeNotes(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && notesModalBackdrop.style.display !== 'none') closeNotes(); });
+  notesEditor.addEventListener('submit', (event) => {
+    event.preventDefault(); const now = new Date().toISOString(); const title = noteTitleInput.value.trim(); const content = noteContentInput.value.trim();
+    if (!title && !content) { noteTitleInput.focus(); noteSaveStatus.textContent = '請先輸入標題或內容'; return; }
+    const existing = notes.find((note) => note.id === activeNoteId);
+    if (existing) Object.assign(existing, { title, content, updatedAt: now });
+    else { const newNote = { id: `note-${Date.now()}-${Math.random().toString(16).slice(2)}`, title, content, createdAt: now, updatedAt: now }; notes.push(newNote); activeNoteId = newNote.id; }
+    persistNotes(); renderNotes(); noteSaveStatus.textContent = '已儲存';
+  });
+  btnDeleteNote.addEventListener('click', () => {
+    const note = notes.find((item) => item.id === activeNoteId);
+    if (!note || !confirm(`確定要刪除「${note.title || '未命名筆記'}」嗎？`)) return;
+    notes = notes.filter((item) => item.id !== activeNoteId); persistNotes(); if (notes.length) selectNote(notes[0].id); else createNewNote();
+  });
+  renderNotes();
+
   // 隨機名人佳句設定
   const quotes = [
     "「你要記住身為一個過來人，我已經過來了。」",

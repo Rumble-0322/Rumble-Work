@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>貼圖時間軸 - Daily Image Timeline</title>
-  <link rel="stylesheet" href="style.css?v=20260806-zoom-fix-2">
+  <link rel="stylesheet" href="style.css?v=20260813-notes-v2">
   <!-- 圓潤的 Nunito 搭配等寬字，營造溫暖可愛的奶茶系介面 -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,6 +14,12 @@
   <!-- 背景裝飾漸層球，提升視覺美感 -->
   <div class="bg-glow blob-1"></div>
   <div class="bg-glow blob-2"></div>
+
+  <button class="notes-library-trigger" id="btnOpenNotes" type="button" aria-label="打開所有筆記">
+    <span class="notes-trigger-icon" aria-hidden="true">☰</span>
+    <span>我的筆記</span>
+    <span class="notes-count" id="notesCount">0</span>
+  </button>
 
   <nav class="top-toolbar" aria-label="時間軸工具列">
     <label class="toolbar-date" for="toolbarDateInput">
@@ -244,6 +250,9 @@
     <!-- 直式時間軸容器 -->
     <main class="timeline-wrapper">
       <div class="timeline-canvas" id="timelineCanvas">
+        <button class="quick-note-trigger" id="btnNewNote" type="button">
+          <span aria-hidden="true">＋</span><span>新增筆記</span>
+        </button>
         <!-- 安全邊距包裝層，防止頂部 08:00 與底部 18:00 標籤被裁切 -->
         <div class="timeline-active-area">
           <!-- 時間線背景網格，由 JS 生成或 CSS Grid 繪製 -->
@@ -264,6 +273,31 @@
         </div>
       </div>
     </main>
+  </div>
+
+  <div class="notes-modal-backdrop" id="notesModalBackdrop" style="display: none;">
+    <section class="notes-modal" role="dialog" aria-modal="true" aria-labelledby="notesModalTitle">
+      <header class="notes-modal-header">
+        <div><span class="notes-modal-eyebrow">NOTEBOOK</span><h2 id="notesModalTitle">我的筆記</h2></div>
+        <button class="notes-close" id="btnCloseNotes" type="button" aria-label="關閉筆記庫">&times;</button>
+      </header>
+      <div class="notes-layout">
+        <aside class="notes-sidebar">
+          <button class="notes-create-button" id="btnCreateNote" type="button">＋ 新增筆記</button>
+          <label class="notes-search-label"><span class="sr-only">搜尋筆記</span><input id="notesSearch" type="search" placeholder="搜尋所有筆記…" autocomplete="off"></label>
+          <div class="notes-list" id="notesList"></div>
+          <p class="notes-empty" id="notesEmpty">還沒有筆記，建立第一則吧！</p>
+        </aside>
+        <form class="notes-editor" id="notesEditor">
+          <input class="note-title-input" id="noteTitleInput" maxlength="80" placeholder="筆記標題" aria-label="筆記標題">
+          <textarea class="note-content-input" id="noteContentInput" maxlength="10000" placeholder="開始寫下想法、待辦或重要資訊…" aria-label="筆記內容"></textarea>
+          <footer class="notes-editor-footer">
+            <span class="note-save-status" id="noteSaveStatus">內容會儲存在這台裝置</span>
+            <div class="notes-editor-actions"><button class="note-delete-button" id="btnDeleteNote" type="button">刪除</button><button class="note-save-button" type="submit">儲存筆記</button></div>
+          </footer>
+        </form>
+      </div>
+    </section>
   </div>
 
   <!-- AI 報告彈出視窗 -->
@@ -319,6 +353,6 @@
 
   <!-- 載入 html2canvas 以實現網頁截圖匯出功能 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=20260813-notes-v2"></script>
 </body>
 </html>
