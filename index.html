@@ -38,6 +38,7 @@
       <input type="color" id="textColorPicker" value="#5b4032" aria-label="選擇任何文字顏色">
     </label>
     <button type="button" class="toolbar-manage" id="btnManageTasks">管理事項 <span id="toolbarTaskCount">0</span></button>
+    <button type="button" class="toolbar-undo" id="btnUndoLast" disabled>↶ 復原刪除</button>
     <div class="auth-user-controls" id="authUserControls" hidden>
       <span id="authUserName"></span>
       <button type="button" id="btnLogout">登出</button>
@@ -282,6 +283,10 @@
     </main>
   </div>
 
+  <div class="undo-toast" id="undoToast" role="status" aria-live="polite" hidden>
+    <span id="undoToastText">已刪除</span><button type="button" id="btnUndoToast">復原</button>
+  </div>
+
   <div class="notes-modal-backdrop" id="notesModalBackdrop" style="display: none;">
     <section class="notes-modal" role="dialog" aria-modal="true" aria-labelledby="notesModalTitle">
       <header class="notes-modal-header">
@@ -360,6 +365,6 @@
   <!-- 載入 html2canvas 以實現網頁截圖匯出功能 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="firebase-config.js?v=20260808"></script>
-  <script type="module" src="app.js?v=20260813-notes-toggle"></script>
+  <script type="module" src="app.js?v=20260813-undo-confirm"></script>
 </body>
 </html>
