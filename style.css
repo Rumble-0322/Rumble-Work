@@ -1500,6 +1500,34 @@ body {
   transform: scale(1.1);
 }
 
+/* 完成勾勾右側的「加入筆記」點選區 */
+.sticker-note-checkbox {
+  position: absolute;
+  top: -10px;
+  left: 22px;
+  z-index: 15;
+  display: none;
+  width: 58px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid rgba(115, 74, 53, .34);
+  border-radius: 999px;
+  color: transparent;
+  background: rgba(255, 248, 239, .96);
+  box-shadow: 0 3px 8px rgba(97, 62, 43, .16);
+  cursor: pointer;
+  transition: transform .18s ease, background .18s ease, border-color .18s ease;
+}
+
+.sticker-wrapper:hover .sticker-note-checkbox,
+.sticker-note-checkbox.checked { display: block; }
+.sticker-note-checkbox:hover { transform: scale(1.06); border-color: #91a978; }
+.sticker-note-checkbox::before { content: '筆記'; color: #9a7a67; font-size: 11px; font-weight: 900; }
+.sticker-note-checkbox.checked { border-color: #91a978; background: #91a978; }
+.sticker-note-checkbox.checked::before { content: '✓ 筆記'; color: #fff; }
+.sticker-note-checkbox.just-saved { animation: noteSavedPulse .7s ease; }
+@keyframes noteSavedPulse { 50% { transform: scale(1.16); box-shadow: 0 0 0 8px rgba(145,169,120,.18); } }
+
 /* 核取方塊 - 已選取狀態 */
 .sticker-wrapper.completed .sticker-checkbox {
   display: flex; /* 保持顯示 */

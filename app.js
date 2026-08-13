@@ -67,6 +67,12 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     notesEmpty.style.display = visibleNotes.length ? 'none' : 'block';
     notesCount.textContent = String(notes.length);
+    document.querySelectorAll('.sticker-note-checkbox').forEach((button) => {
+      const isSaved = notes.some((note) => note.sourceTaskId === button.dataset.taskId);
+      button.classList.toggle('checked', isSaved);
+      button.setAttribute('aria-checked', String(isSaved));
+      button.title = isSaved ? '已加入筆記，點擊可打開' : '勾選後加入我的筆記';
+    });
   };
 
   const createNewNote = () => {
@@ -329,6 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const wrapper = document.createElement('div');
     wrapper.className = 'sticker-wrapper';
     wrapper.dataset.type = 'text';
+    wrapper.dataset.taskId = savedState?.taskId || `task-${Date.now()}-${Math.random().toString(16).slice(2)}`;
     const assignedSupervisor = savedState?.supervisor || '';
     const hasSavedLayout = Boolean(savedState?.width && savedState?.height);
     if (assignedSupervisor) wrapper.dataset.supervisor = assignedSupervisor;
@@ -366,6 +373,46 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isTimelineInitialized) saveToLocalStorage();
     });
 
+    // 綠色完成勾勾右側：勾選後直接把這張事項卡加入筆記庫。
+    const noteCheckbox = document.createElement('button');
+    noteCheckbox.type = 'button';
+    noteCheckbox.className = 'sticker-note-checkbox';
+    noteCheckbox.dataset.taskId = wrapper.dataset.taskId;
+    noteCheckbox.setAttribute('role', 'checkbox');
+    noteCheckbox.setAttribute('aria-label', '加入我的筆記');
+    noteCheckbox.setAttribute('aria-checked', 'false');
+    noteCheckbox.title = '勾選後加入我的筆記';
+    noteCheckbox.addEventListener('pointerdown', (event) => event.stopPropagation());
+    noteCheckbox.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const existingNote = notes.find((note) => note.sourceTaskId === wrapper.dataset.taskId);
+      if (existingNote) {
+        openNotes(false);
+        selectNote(existingNote.id);
+        return;
+      }
+
+      const rawText = (content.dataset.rawText || content.textContent || '未命名事項').trim();
+      const dateText = content.dataset.documentDate || toolbarDateInput?.value || '未設定日期';
+      const urgency = content.dataset.urgency || 'normal';
+      const urgencyText = { low: '一般', normal: '普通', high: '緊急', urgent: '最緊急' }[urgency] || '普通';
+      const now = new Date().toISOString();
+      const newNote = {
+        id: `note-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        sourceTaskId: wrapper.dataset.taskId,
+        title: rawText,
+        content: `事項：${rawText}\n日期：${dateText}\n類別：${urgencyText}`,
+        createdAt: now,
+        updatedAt: now
+      };
+      notes.push(newNote);
+      activeNoteId = newNote.id;
+      persistNotes();
+      renderNotes();
+      noteCheckbox.classList.add('just-saved');
+      setTimeout(() => noteCheckbox.classList.remove('just-saved'), 700);
+    });
+
     // 建立刪除按鈕
     const deleteBtn = document.createElement('button');
     deleteBtn.className = 'sticker-btn-delete';
@@ -383,11 +430,13 @@ document.addEventListener('DOMContentLoaded', () => {
     resizeHandle.className = 'sticker-resize-handle';
 
     wrapper.appendChild(checkbox);
+    wrapper.appendChild(noteCheckbox);
     wrapper.appendChild(content);
     wrapper.appendChild(deleteBtn);
     wrapper.appendChild(resizeHandle);
     imagesContainer.appendChild(wrapper);
     updateTaskProgress();
+    renderNotes();
 
     const containerWidth = imagesContainer.clientWidth;
     const containerHeight = imagesContainer.clientHeight;
@@ -719,6 +768,7 @@ document.addEventListener('DOMContentLoaded', () => {
             title: content?.dataset.rawText || '',
             documentDate: content?.dataset.documentDate || '',
             urgency: content?.dataset.urgency || 'normal',
+            taskId: wrapper.dataset.taskId || '',
             width: wrapper.style.width,
           height: wrapper.style.height,
           left: wrapper.style.left,
@@ -785,7 +835,8 @@ document.addEventListener('DOMContentLoaded', () => {
               completed: sticker.completed || false,
               title: sticker.title || sticker.text,
               documentDate: sticker.documentDate || '',
-              urgency: sticker.urgency || 'normal'
+              urgency: sticker.urgency || 'normal',
+              taskId: sticker.taskId || ''
             });
           } else {
             createSticker(sticker.src, {
@@ -1227,6 +1278,7 @@ document.addEventListener('DOMContentLoaded', () => {
           title: content?.dataset.rawText || '',
           documentDate: content?.dataset.documentDate || '',
           urgency: content?.dataset.urgency || 'normal',
+          taskId: wrapper.dataset.taskId || '',
           leftPct: leftPct,
           topPct: topPct,
           widthPct: widthPct,
@@ -1307,7 +1359,8 @@ document.addEventListener('DOMContentLoaded', () => {
             supervisor: sticker.supervisor || '',
             title: sticker.title || sticker.text,
             documentDate: sticker.documentDate || '',
-            urgency: sticker.urgency || 'normal'
+            urgency: sticker.urgency || 'normal',
+            taskId: sticker.taskId || ''
           });
         } else {
           createSticker(sticker.src, { ...statePayload, note: sticker.note || '' });
