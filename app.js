@@ -368,7 +368,13 @@ document.addEventListener('DOMContentLoaded', () => {
     noteCheckbox.addEventListener('click', (event) => {
       event.stopPropagation();
       const existing = notes.find((note) => note.sourceTaskId === wrapper.dataset.taskId);
-      if (existing) { openNotes(existing.id); return; }
+      if (existing) {
+        notes = notes.filter((note) => note.id !== existing.id);
+        if (activeNoteId === existing.id) activeNoteId = null;
+        persistNotes();
+        renderNotes();
+        return;
+      }
       const rawText = (content.dataset.rawText || content.textContent || '未命名事項').trim();
       const now = new Date().toISOString();
       const note = { id: `note-${Date.now()}`, sourceTaskId: wrapper.dataset.taskId, title: rawText, content: `事項：${rawText}\n日期：${content.dataset.documentDate || wrapper.dataset.scheduleDate || '未設定日期'}\n類別：${content.dataset.urgency || '普通'}`, createdAt: now, updatedAt: now };
