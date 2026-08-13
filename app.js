@@ -30,6 +30,47 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   applyTheme(initialTheme);
 
+  const NOTES_STORAGE_KEY = 'clipboard_timeline_notes_v1';
+  const notesModalBackdrop = document.getElementById('notesModalBackdrop');
+  const notesList = document.getElementById('notesList');
+  const notesEmpty = document.getElementById('notesEmpty');
+  const notesCount = document.getElementById('notesCount');
+  const notesSearch = document.getElementById('notesSearch');
+  const notesEditor = document.getElementById('notesEditor');
+  const noteTitleInput = document.getElementById('noteTitleInput');
+  const noteContentInput = document.getElementById('noteContentInput');
+  const noteSaveStatus = document.getElementById('noteSaveStatus');
+  const btnDeleteNote = document.getElementById('btnDeleteNote');
+  let notes = [];
+  let activeNoteId = null;
+  try { const saved = JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '[]'); notes = Array.isArray(saved) ? saved : []; } catch (error) { console.warn('筆記資料讀取失敗', error); }
+  const persistNotes = () => { localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(notes)); notesCount.textContent = String(notes.length); };
+  const formatNoteTime = (value) => new Intl.DateTimeFormat('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(value));
+  const renderNotes = () => {
+    const keyword = notesSearch.value.trim().toLocaleLowerCase('zh-TW');
+    const visible = [...notes].sort((a,b) => new Date(b.updatedAt) - new Date(a.updatedAt)).filter((note) => `${note.title} ${note.content}`.toLocaleLowerCase('zh-TW').includes(keyword));
+    notesList.innerHTML = '';
+    visible.forEach((note) => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = `note-list-item${note.id === activeNoteId ? ' active' : ''}`;
+      const title = document.createElement('strong'); title.textContent = note.title || '未命名筆記';
+      const preview = document.createElement('span'); preview.textContent = note.content.replace(/\s+/g, ' ').trim() || '尚無內容';
+      const time = document.createElement('time'); time.textContent = formatNoteTime(note.updatedAt);
+      button.append(title, preview, time); button.addEventListener('click', () => selectNote(note.id)); notesList.appendChild(button);
+    });
+    notesEmpty.style.display = visible.length ? 'none' : 'block'; notesCount.textContent = String(notes.length);
+    document.querySelectorAll('.sticker-note-checkbox').forEach((button) => { const saved = notes.some((note) => note.sourceTaskId === button.dataset.taskId); button.classList.toggle('checked', saved); button.setAttribute('aria-checked', String(saved)); });
+  };
+  const selectNote = (id) => { activeNoteId = id; const note = notes.find((item) => item.id === id); noteTitleInput.value = note?.title || ''; noteContentInput.value = note?.content || ''; btnDeleteNote.disabled = !note; noteSaveStatus.textContent = note ? `最後更新：${formatNoteTime(note.updatedAt)}` : ''; renderNotes(); };
+  const openNotes = (id = null) => { notesModalBackdrop.style.display = 'flex'; if (id) selectNote(id); else if (notes.length) selectNote(activeNoteId || notes[0].id); else selectNote(null); };
+  const closeNotes = () => { notesModalBackdrop.style.display = 'none'; };
+  document.getElementById('btnOpenNotes').addEventListener('click', () => openNotes());
+  document.getElementById('btnCloseNotes').addEventListener('click', closeNotes);
+  notesSearch.addEventListener('input', renderNotes);
+  notesModalBackdrop.addEventListener('click', (event) => { if (event.target === notesModalBackdrop) closeNotes(); });
+  notesEditor.addEventListener('submit', (event) => { event.preventDefault(); const note = notes.find((item) => item.id === activeNoteId); if (!note) return; note.title = noteTitleInput.value.trim() || '未命名筆記'; note.content = noteContentInput.value.trim(); note.updatedAt = new Date().toISOString(); persistNotes(); renderNotes(); noteSaveStatus.textContent = '已儲存'; });
+  btnDeleteNote.addEventListener('click', () => { if (!activeNoteId) return; notes = notes.filter((item) => item.id !== activeNoteId); activeNoteId = null; persistNotes(); if (notes.length) selectNote(notes[0].id); else selectNote(null); });
+  renderNotes();
+
   // 隨機名人佳句設定
   const quotes = [
     "「你要記住身為一個過來人，我已經過來了。」",
@@ -320,6 +361,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (isTimelineInitialized) saveToLocalStorage();
     });
 
+    const noteCheckbox = document.createElement('button');
+    noteCheckbox.type = 'button'; noteCheckbox.className = 'sticker-note-checkbox'; noteCheckbox.dataset.taskId = wrapper.dataset.taskId;
+    noteCheckbox.setAttribute('role', 'checkbox'); noteCheckbox.setAttribute('aria-label', '加入我的筆記'); noteCheckbox.setAttribute('aria-checked', 'false');
+    noteCheckbox.addEventListener('pointerdown', (event) => event.stopPropagation());
+    noteCheckbox.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const existing = notes.find((note) => note.sourceTaskId === wrapper.dataset.taskId);
+      if (existing) { openNotes(existing.id); return; }
+      const rawText = (content.dataset.rawText || content.textContent || '未命名事項').trim();
+      const now = new Date().toISOString();
+      const note = { id: `note-${Date.now()}`, sourceTaskId: wrapper.dataset.taskId, title: rawText, content: `事項：${rawText}\n日期：${content.dataset.documentDate || wrapper.dataset.scheduleDate || '未設定日期'}\n類別：${content.dataset.urgency || '普通'}`, createdAt: now, updatedAt: now };
+      notes.push(note); activeNoteId = note.id; persistNotes(); renderNotes();
+    });
+
     // 建立刪除按鈕
     const deleteBtn = document.createElement('button');
     deleteBtn.className = 'sticker-btn-delete';
@@ -337,11 +392,13 @@ document.addEventListener('DOMContentLoaded', () => {
     resizeHandle.className = 'sticker-resize-handle';
 
     wrapper.appendChild(checkbox);
+    wrapper.appendChild(noteCheckbox);
     wrapper.appendChild(content);
     wrapper.appendChild(deleteBtn);
     wrapper.appendChild(resizeHandle);
     imagesContainer.appendChild(wrapper);
     updateTaskProgress();
+    renderNotes();
 
     const containerWidth = imagesContainer.clientWidth;
     const containerHeight = imagesContainer.clientHeight;
